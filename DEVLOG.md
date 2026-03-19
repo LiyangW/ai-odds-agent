@@ -151,6 +151,16 @@ Several issues came from normal iteration, and several came directly from AI-ass
   - implying a single sportsbook defines fair value
   - predictive wording about future line movement that the tools do not support
 
+### Authentication and deployment gating
+
+- The app originally had no access control.
+- I added HTTP Basic authentication so the browser UI and protected API routes can be gated with simple deployment credentials while leaving the health check open.
+
+### Model compatibility fix
+
+- Some OpenAI models rejected the explicit `temperature=0.2` override.
+- I removed that override from the API wrapper so models like `gpt-5-mini` work without falling back unnecessarily.
+
 ## Validation Approach
 
 I validated the project in layers instead of relying on one end-to-end demo.

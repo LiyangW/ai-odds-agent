@@ -23,6 +23,22 @@ class OpenAIToolAgent:
         self.client = OpenAI(api_key=api_key)
         self.default_model = model
 
+    @staticmethod
+    def _request_kwargs(
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        stream: bool = False,
+    ) -> dict[str, Any]:
+        return {
+            "model": model,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "auto",
+            "stream": stream,
+        }
+
     def run(
         self,
         *,
@@ -42,11 +58,11 @@ class OpenAIToolAgent:
 
         for _ in range(max_rounds):
             response = self.client.chat.completions.create(
-                model=resolved_model,
-                messages=messages,
-                tools=tools,
-                tool_choice="auto",
-                temperature=0.2,
+                **self._request_kwargs(
+                    model=resolved_model,
+                    messages=messages,
+                    tools=tools,
+                )
             )
             message = response.choices[0].message
             if message.tool_calls:
@@ -133,12 +149,12 @@ class OpenAIToolAgent:
 
         for _ in range(max_rounds):
             stream = self.client.chat.completions.create(
-                model=resolved_model,
-                messages=messages,
-                tools=tools,
-                tool_choice="auto",
-                temperature=0.2,
-                stream=True,
+                **self._request_kwargs(
+                    model=resolved_model,
+                    messages=messages,
+                    tools=tools,
+                    stream=True,
+                )
             )
             content_parts: list[str] = []
             assistant_tool_calls: dict[int, dict[str, Any]] = {}

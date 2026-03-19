@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from functools import wraps
+from hmac import compare_digest
+
 from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 
 from .agent import OddsAgentService
@@ -11,7 +14,44 @@ app.config["SECRET_KEY"] = settings.secret_key
 service = OddsAgentService()
 
 
+def basic_auth_enabled() -> bool:
+    return bool(settings.basic_auth_username and settings.basic_auth_password)
+
+
+def auth_challenge() -> Response:
+    headers = {"WWW-Authenticate": 'Basic realm="Betstamp AI Odds Agent"'}
+    if request.path.startswith("/api/"):
+        response = jsonify({"error": "Authentication required"})
+        response.status_code = 401
+        response.headers.extend(headers)
+        return response
+    return Response("Authentication required", 401, headers)
+
+
+def is_authenticated() -> bool:
+    if not basic_auth_enabled():
+        return True
+    auth = request.authorization
+    if not auth:
+        return False
+    return compare_digest(auth.username or "", settings.basic_auth_username or "") and compare_digest(
+        auth.password or "",
+        settings.basic_auth_password or "",
+    )
+
+
+def require_basic_auth(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not is_authenticated():
+            return auth_challenge()
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 @app.get("/")
+@require_basic_auth
 def index():
     return render_template(
         "index.html",
@@ -27,6 +67,7 @@ def health():
 
 
 @app.post("/api/briefing")
+@require_basic_auth
 def briefing():
     payload = request.get_json(silent=True) or {}
     model_name = str(payload.get("model_name", "")).strip() or None
@@ -38,6 +79,7 @@ def briefing():
 
 
 @app.post("/api/chat")
+@require_basic_auth
 def chat():
     payload = request.get_json(silent=True) or {}
     session_id = str(payload.get("session_id", "")).strip()
@@ -53,6 +95,7 @@ def chat():
 
 
 @app.post("/api/chat/stream")
+@require_basic_auth
 def chat_stream():
     payload = request.get_json(silent=True) or {}
     session_id = str(payload.get("session_id", "")).strip()

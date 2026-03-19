@@ -82,6 +82,8 @@ class Settings:
     stale_minutes_threshold: int = int(os.getenv("STALE_MINUTES_THRESHOLD", "120"))
     value_edge_threshold: float = float(os.getenv("VALUE_EDGE_THRESHOLD", "0.015"))
     secret_key: str = os.getenv("FLASK_SECRET_KEY", "betstamp-dev-secret")
+    basic_auth_username: str | None = os.getenv("BASIC_AUTH_USERNAME")
+    basic_auth_password: str | None = os.getenv("BASIC_AUTH_PASSWORD")
 
 
 settings = Settings()

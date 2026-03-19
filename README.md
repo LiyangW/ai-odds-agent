@@ -29,6 +29,35 @@ The system does not let the language model invent sportsbook math. All pricing c
 - Generates a structured briefing with market overview, anomalies, value opportunities, arbitrage, and book rankings.
 - Supports follow-up chat with explicit tool use and visible traces.
 
+## Technical Features
+
+The project is implemented as a small set of cooperating parts rather than one large prompt.
+
+- Deterministic odds engine: all sportsbook math is computed in Python before any model writes a sentence.
+- Tool-calling AI agent: the model queries structured tools such as `explain_anomaly` or `inspect_arbitrage` instead of reading the whole dataset as raw text.
+- Grounded daily briefing: the generated report is forced into stable sections and checked for unsupported wording before it is accepted.
+- Follow-up chat over the same analysis state: questions are answered against the active briefing session instead of starting from scratch each time.
+- Live reasoning trace: the UI shows which tools were called and what data slices were returned.
+- Fallback mode: if the model is unavailable, the app still produces a deterministic briefing and deterministic follow-up answers.
+- Streaming support: chat responses can be delivered incrementally rather than waiting for the full answer.
+- Basic access control: the app can be protected with HTTP Basic authentication so it is not publicly usable without credentials.
+- Test and eval coverage: the project includes both low-level math tests and higher-level agent behavior checks.
+
+## How A Request Flows Through The System
+
+Someone with no prior context can think of the implementation in this order:
+
+1. A browser request hits the Flask server.
+2. The server loads the odds data through the repository layer.
+3. The analysis layer computes the market facts: probabilities, vig, fair odds, stale lines, outliers, rankings, and arbitrage.
+4. The tool layer exposes those facts in small pieces the model can query safely.
+5. The agent either:
+   - asks the model to call tools and write a grounded answer, or
+   - uses the deterministic fallback renderer if the model is unavailable.
+6. The server returns the final briefing or chat answer to the UI, along with a tool trace.
+
+That means the system uses the model for explanation and interaction, but not as the source of truth for the actual numbers.
+
 ## High-Level Design
 
 The system is split into a deterministic analysis core and an agent layer.
@@ -142,6 +171,32 @@ Main files:
 - `tests/`
 - `app/evals.py`
 
+## Implementation Walkthrough
+
+For a reader who wants to understand the actual implementation without digging through every file, the core runtime works like this:
+
+### Briefing generation
+
+- The frontend calls `POST /api/briefing`.
+- Flask routes that request into `OddsAgentService`.
+- `OddsAgentService` builds a deterministic analysis snapshot from the repository and analysis layers.
+- If an OpenAI API key is configured, the agent sends a prompt plus tool schemas to the model.
+- The model calls tools like `get_market_overview`, `list_flagged_anomalies`, and `list_sportsbook_rankings`.
+- Tool results are returned to the model, which writes the final markdown briefing.
+- The server returns the briefing, model metadata, and tool trace to the UI.
+
+### Follow-up chat
+
+- The frontend calls `POST /api/chat` or `POST /api/chat/stream`.
+- The agent keeps the active briefing session in memory.
+- The model gets the prior briefing, recent conversation, and the same tool set.
+- It can inspect one game, anomaly, or arbitrage spot at a time instead of recomputing everything itself.
+
+### Fallback behavior
+
+- If no API key is set, or the API call fails, the app switches to local deterministic reporting.
+- The fallback still uses the same underlying analysis snapshot, so the content remains grounded even without model access.
+
 ## Technical Principles
 
 ### Deterministic math before generation
@@ -200,6 +255,8 @@ cp .env.example .env
 - `OPENAI_API_KEY`
 - `OPENAI_MODEL`
 - `FLASK_SECRET_KEY`
+- `BASIC_AUTH_USERNAME`
+- `BASIC_AUTH_PASSWORD`
 - `ODDS_DATA_FILE`
 - `STALE_MINUTES_THRESHOLD`
 - `VALUE_EDGE_THRESHOLD`
@@ -243,6 +300,32 @@ PY
 
 This keeps the project testable and usable even without external connectivity.
 
+## Authentication
+
+The app supports HTTP Basic authentication for the UI and API routes.
+
+Set these environment variables:
+
+- `BASIC_AUTH_USERNAME`
+- `BASIC_AUTH_PASSWORD`
+
+When both values are present:
+
+- `GET /`
+- `POST /api/briefing`
+- `POST /api/chat`
+- `POST /api/chat/stream`
+
+all require authentication.
+
+`GET /api/health` remains open for deployment health checks.
+
+In practice this means:
+
+- a browser or API client must send valid credentials before it can open the app or call the protected endpoints
+- the health endpoint stays unauthenticated so deployment platforms can still probe service health
+- if you do not set `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD`, auth is effectively disabled
+
 ## Example Questions
 
 After generating a briefing, you can ask questions such as:
@@ -259,6 +342,7 @@ After generating a briefing, you can ask questions such as:
 - Arbitrage detection is currently limited to two-way moneylines.
 - Session state is stored in memory.
 - The deterministic fallback chat is intentionally narrower than the full tool-using LLM path.
+- HTTP Basic auth is intentionally simple; it is useful as a deployment gate, not a full user-management system.
 
 ## Deployment
 
