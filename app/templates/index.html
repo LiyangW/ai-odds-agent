@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Betstamp Odds Agent</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Betstamp AI Odds Agent</p>
+          <h1>Daily odds analysis, briefing generation, and grounded follow-up chat.</h1>
+          <p class="lede">
+            The math layer is deterministic. When <code>OPENAI_API_KEY</code> is configured, the
+            briefing and chat answers are generated through tool use instead of raw prompt stuffing.
+          </p>
+        </div>
+        <div class="hero-card">
+          <div class="meta-row">
+            <span>LLM configured</span>
+            <strong>{{ "Yes" if llm_configured else "No" }}</strong>
+          </div>
+          <label class="model-picker" for="model-select">
+            <span class="model-picker-label">Model</span>
+            <select id="model-select" {% if not llm_configured %}disabled{% endif %}>
+              {% for model in model_options %}
+              <option
+                value="{{ model.model_id }}"
+                data-summary="{{ model.summary }}"
+                {% if model.model_id == selected_model %}selected{% endif %}
+              >
+                {{ model.label }}
+              </option>
+              {% endfor %}
+            </select>
+          </label>
+          <p id="model-summary" class="model-summary">
+            Ordered from weaker/faster to stronger. Select a model before running a new briefing.
+          </p>
+          <button id="run-briefing-button" class="primary-button">Run Daily Briefing</button>
+          <p id="status-text" class="status-text">Waiting for analysis.</p>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="panel">
+          <div class="panel-header">
+            <h2>Briefing</h2>
+            <span id="provider-pill" class="pill">No session</span>
+          </div>
+          <div id="briefing-output" class="markdown-body empty-state">
+            Run the daily analysis to generate a market briefing.
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <h2>Reasoning Trace</h2>
+            <span class="pill subtle">Tool calls</span>
+          </div>
+          <div id="trace-output" class="trace-list empty-state">
+            Tool activity will appear here after a briefing or chat request.
+          </div>
+        </article>
+      </section>
+
+      <section class="grid lower-grid">
+        <article class="panel">
+          <div class="panel-header">
+            <h2>Conversation</h2>
+            <span class="pill subtle">Grounded chat</span>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <label for="chat-input" class="sr-only">Question</label>
+            <textarea
+              id="chat-input"
+              rows="4"
+              placeholder="Ask a follow-up and keep going..."
+            ></textarea>
+            <button id="chat-submit-button" class="primary-button" type="submit">Send</button>
+          </form>
+          <div id="chat-output" class="chat-thread empty-state">
+            Run a briefing, then start a conversation. Messages will stay here as you continue asking questions.
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <h2>Dataset Snapshot</h2>
+            <span class="pill subtle">Local sample</span>
+          </div>
+          <div id="snapshot-output" class="snapshot-grid empty-state">
+            A high-level market snapshot will appear here after the first run.
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
