@@ -1,200 +1,139 @@
 # Development Log
 
-This log describes how the project was built, how AI tools were used during development, which architectural choices mattered most, and which issues had to be corrected along the way.
+This project was built with AI as a coding partner, but the human stayed in control of direction, review, and validation.
 
-## Project Goal
-
-The goal of the project is to build an AI-based odds analysis agent that can:
-
-- inspect a sportsbook slate
-- compute real pricing math
-- detect suspicious or interesting market conditions
-- generate a readable daily briefing
-- answer follow-up questions without losing grounding
-
-The important constraint was that the language model should not own the sportsbook math. The model should explain and navigate the analysis, not invent it.
+I am not a sports bettor and did not come into this project with deep betting domain knowledge. I used AI first to understand the problem itself: what the odds data means, what concepts like implied probability, vig, no-vig pricing, best line, stale lines, and arbitrage mean, and what a useful workflow for analysts should look like. After that, I used AI to help turn that understanding into a working product.
 
 ## How I Used AI Tools
 
-- I used an AI coding assistant for scaffolding, file organization, and first-pass UI and documentation work.
-- I used AI to accelerate structural work, not to outsource the core pricing logic.
-- I used AI to iterate on prompt wording, tool schemas, and fallback behavior.
-- I treated AI output as draft material that needed verification, especially around math, agent orchestration, and edge cases.
+My workflow was:
 
-## What AI Wrote Versus What I Verified
+1. Feed the requirement into AI and use it to understand the problem and the expected output.
+2. Ask AI for a high-level design.
+3. Review and approve that design myself.
+4. Let AI implement modules in focused iterations.
+5. Verify each module, test each module, and redirect the work when the output was not reliable.
 
-- AI helped generate the first pass of the Flask shell, the UI wiring, and some of the documentation structure.
-- I explicitly directed the split between deterministic analysis and the agent layer.
-- I verified and corrected the odds formulas, anomaly thresholds, tool contracts, and failure handling.
-- I added tests around the math, analysis outputs, tool responses, and agent behavior so the system could be checked repeatedly instead of trusted by inspection.
+What I delegated to AI:
 
-## Key Engineering Direction
+- requirement breakdown
+- high-level design proposals
+- implementation
+- refactors
+- test drafts
+- documentation drafts
+- prompt iteration
 
-### Deterministic analysis first
+What I owned myself:
 
-My first instinct was to let the model generate a report directly from the raw dataset. I moved away from that quickly. A prompt-only approach makes it too easy for the model to blur together real calculations, assumptions, and narrative.
+- approving the architecture
+- verifying deterministic math
+- comparing outputs against the requirement
+- catching bugs and forcing corrections
+- manually reviewing the briefing and chat output
+- deciding whether each iteration was acceptable
 
-The current design computes everything important in Python first:
+The most important point is that I did not just let AI finish the whole project and accept the result. I used AI as planner, implementer, and proposer, while I stayed the reviewer and driver.
 
-- implied probability
-- vig
-- no-vig fair probabilities
-- fair odds
-- stale-line detection
-- outlier detection
-- arbitrage detection
-- sportsbook quality scoring
+## What AI Got Wrong And What I Fixed
 
-That gave the project a stable source of truth.
+My first attempt was to ask AI to complete the project end to end. That was fast, but not reliable enough. The result was buggy, inconsistent, and had obvious issues.
 
-### Tool use instead of one giant prompt
+After that, I changed strategy and zoomed in on each module separately. That worked much better.
 
-The next major decision was to expose the analysis through tools rather than dumping the full dataset into model context.
+Examples of issues I had to correct:
 
-The tool set started broad, then became more surgical. The final shape includes both summary tools and focused inspection tools:
+- early deterministic math was not reliable enough
+- test coverage was too shallow at first
+- tool orchestration had issues
+- browser rendering for the briefing needed improvement
+- some LLM outputs were not grounded tightly enough
+- streaming and model-compatibility bugs surfaced during live testing
+- authentication had to be added later
 
-- `list_games`
-- `get_market_overview`
-- `list_flagged_anomalies`
-- `list_value_opportunities`
-- `list_sportsbook_rankings`
-- `get_game_analysis`
-- `explain_anomaly`
-- `compare_game_consensus`
-- `get_best_lines_for_game`
-- `inspect_arbitrage`
+The deterministic math and analysis layer got the most attention, because those parts should be correct every time and should return the same result every time.
 
-That makes the model's reasoning easier to inspect and reduces unsupported claims.
+## Prompt Iterations
 
-### Fallback mode matters
+The prompts evolved in two major ways.
 
-I wanted the project to remain useful even without external API access. The deterministic fallback mode means the app can still:
+First, my development prompts changed from broad end-to-end requests to smaller, module-by-module iteration. That improved quality significantly.
 
-- generate a briefing
-- answer common follow-up questions
-- expose a reasoning trace
-
-That also makes testing easier, because the core behavior is available without depending on network calls.
-
-## Prompt Iteration
-
-### Early prompt shape
-
-The early prompts were too open-ended. They encouraged fluent summaries, but they did not force the model to verify each claim with a tool.
-
-### Tightened prompt rules
-
-The prompt strategy moved toward explicit constraints:
+Second, the runtime agent prompts became stricter. They moved from “generate a useful report” to:
 
 - always use tools before answering
-- keep sections structured
-- cite sportsbook, matchup, and supporting math
+- keep the briefing structured
+- mention sportsbook, matchup, and math
 - use market median no-vig consensus as the fair-price reference
 - avoid unsupported speculation
-- say when the data does not support an answer
+- admit when data is out of scope
 
-This made the model less creative in tone, but much more reliable in content.
+What did not work well:
 
-### Grounding guardrails
+- broad one-shot implementation prompts
+- letting the model summarize too freely
 
-After seeing some briefings drift into overly interpretive language, I added another layer beyond prompt wording:
+What worked better:
 
-- deterministic post-processing for known bad phrasing
-- briefing grounding checks for common failure patterns
+- focused prompts on one module at a time
+- strict tool-first behavior
+- stronger testing after each iteration
 
-That gave the system a final gate before an LLM-generated briefing is accepted.
+## Key Decisions
 
-## Bugs And Corrections
+### Why OpenAI Codex
 
-Several issues came from normal iteration, and several came directly from AI-assisted drafts.
+I used OpenAI Codex because it is strong for vibe coding and iteration. It was useful both for planning and implementation.
 
-### Packaging and environment
+### Why this architecture
 
-- The first `Pipfile` draft used `[source]` instead of `[[source]]`, which broke `pipenv`.
+I intentionally separated the project into:
 
-### Tool execution loop
+- repository layer
+- deterministic math and analysis layer
+- tool layer
+- agent orchestration layer
+- UI/API layer
 
-- An early OpenAI tool loop executed tool calls twice per round.
-- I corrected it so each tool call is executed once and the result is reused for both trace storage and model feedback.
+This made it easier to focus on one module at a time, test one module at a time, and keep the math separate from model-generated language.
 
-### Test import path
+### Why tool calling
 
-- Pytest initially failed because the repo root was not on `sys.path`.
-- I added a minimal `conftest.py` so tests import cleanly.
+I did not want the model to read the whole dataset as one giant prompt. I wanted narrow, inspectable tools so the model could verify facts instead of guessing.
 
-### Browser markdown rendering
+### Why deterministic math first
 
-- The initial markdown rendering in the browser was too weak for headings, lists, and code blocks.
-- I tightened the client-side renderer so the generated briefing remained readable.
+The model should explain the analysis, not own the math. If the deterministic calculations are wrong, the entire project is unreliable. That is why I focused most of my review effort on the deterministic components.
 
-### Streaming failure behavior
+## Validation
 
-- The streamed chat path could emit partial LLM output, then fail, and still present that partial answer as a successful model response.
-- I changed the logic so stream failures fall back cleanly instead of committing an ungrounded partial answer.
+I tested after every meaningful iteration.
 
-### Optimistic provider metadata
+I used:
 
-- The stream path originally announced `openai:*` before the result was actually known.
-- I changed the start event so the UI does not display misleading provider metadata during a failed stream.
+- `pytest` for automated checks
+- targeted tests for math, analysis, tools, streaming, auth, and fallback behavior
+- manual review of briefing and chat outputs
+- live model testing to verify real behavior, not just local mocks
 
-### Human-readable game lookup
-
-- In live LLM testing, the model sometimes passed a matchup string such as `Denver Nuggets @ Milwaukee Bucks` instead of the opaque `game_id`.
-- I updated the tool layer so human-readable matchups resolve to the canonical game entry.
-
-### Briefing wording drift
-
-- Some generated briefings used language that was too interpretive or internally inconsistent.
-- I added sanitizer and grounding checks to remove or block patterns such as:
-  - threshold wording that contradicts the actual margins
-  - unsupported speculation about injuries or pace
-  - implying a single sportsbook defines fair value
-  - predictive wording about future line movement that the tools do not support
-
-### Authentication and deployment gating
-
-- The app originally had no access control.
-- I added HTTP Basic authentication so the browser UI and protected API routes can be gated with simple deployment credentials while leaving the health check open.
-
-### Model compatibility fix
-
-- Some OpenAI models rejected the explicit `temperature=0.2` override.
-- I removed that override from the API wrapper so models like `gpt-5-mini` work without falling back unnecessarily.
-
-## Validation Approach
-
-I validated the project in layers instead of relying on one end-to-end demo.
-
-- Unit tests for odds formulas
-- Analysis tests for consensus math, anomalies, arbitrage, and rankings
-- Tool tests for structured payloads
-- Agent tests for fallback behavior, streaming, and chat continuity
-- Deterministic eval cases for briefing structure and key follow-up behaviors
-- Live OpenAI checks to verify the real tool-calling path with the configured API key
-
-## Current Tradeoffs
-
-- Value detection is intentionally conservative and focused on moneylines.
-- Arbitrage logic currently covers two-way moneylines rather than line-matched spread and total markets.
-- Session storage is in-memory, which is fine for a compact project but not durable for production.
-- The deterministic fallback chat is narrower than the live LLM experience by design.
-
-## Why The Architecture Looks Like This
-
-Python and Flask were pragmatic choices.
-
-- Python keeps the math and agent orchestration simple.
-- Flask keeps the app surface small.
-- The project stays in one runtime, which makes debugging easier.
-
-The project is not trying to be a general chat app. It is trying to be a reliable market analysis system with an AI interface on top.
+I did not rely only on automated testing. I manually checked whether the numbers made sense, whether the text matched the numbers, and whether there were any obvious mathematical or logical errors.
 
 ## What I Would Improve With More Time
 
-- Add line-aware value modeling for spreads and totals, not just moneylines.
-- Expand arbitrage detection to line-matched spread and total combinations.
-- Add richer confidence scoring that combines timestamp freshness, consensus dispersion, and book quality.
-- Persist sessions and prior briefings for historical comparison.
-- Add scheduled runs and archived market snapshots.
-- Replace the lightweight browser markdown renderer with a more formal parser.
-- Add a richer evaluation report that compares prompt versions over time.
+- replace shared credentials with real user accounts and SSO
+- ingest live data directly from official or trusted sources instead of a static JSON file
+- support scheduled briefing delivery through channels like Slack or WhatsApp
+- store and share cached briefings across users through a database-backed backend
+- expand value and arbitrage modeling beyond moneylines
+- add stronger historical tracking, observability, and persistence
+
+## Summary
+
+The key idea behind my process was simple:
+
+- use AI to understand the problem
+- use AI to propose and implement solutions
+- verify everything important myself
+- iterate until the output is correct and reliable
+
+AI was the accelerator. The human was the reviewer, decision-maker, and quality control layer.
